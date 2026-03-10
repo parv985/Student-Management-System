@@ -112,7 +112,7 @@ import Chart from 'chart.js/auto';
           <table class="w-full text-left">
             <thead>
               <tr class="bg-slate-50 dark:bg-slate-800/50 text-slate-500 dark:text-slate-400 text-xs font-semibold uppercase tracking-wider">
-                <th class="px-6 py-4">{{ auth.isAdmin() ? 'Student' : 'Name' }}</th>
+                <th class="px-6 py-4">{{ auth.isAdmin() ? 'Student' : 'Subject' }}</th>
                 <th class="px-6 py-4 text-center">Present</th>
                 <th class="px-6 py-4 text-center">Absent</th>
                 <th class="px-6 py-4 text-center">Late</th>
@@ -242,7 +242,11 @@ export class ReportsComponent implements AfterViewInit {
   myEnrolledCourse = computed(() => {
     const stu = this.myStudentRecord();
     if (!stu) return '—';
-    return this.courseService.allCourses().find(c => c.id === stu.courseId)?.name || stu.courseId || '—';
+    const stuCourses = Array.isArray(stu.courseId) ? stu.courseId : (stu.courseId ? [stu.courseId] : []);
+    if (stuCourses.length > 0) {
+      return stuCourses.map(id => this.courseService.allCourses().find(c => c.id === id)?.name || id).join(', ');
+    }
+    return '—';
   });
 
   mySubjectsCount = computed(() => {
@@ -278,6 +282,7 @@ export class ReportsComponent implements AfterViewInit {
 
   attendanceSummary = computed(() => {
     const allRecords = this.attendanceService.allRecords();
+    const courses = this.courseService.allCourses();
 
     if (this.auth.isAdmin()) {
       const students = this.studentService.allStudents();
@@ -293,13 +298,19 @@ export class ReportsComponent implements AfterViewInit {
     } else {
       const stu = this.myStudentRecord();
       if (!stu) return [];
-      const sRecords = allRecords.filter(r => r.studentId === stu.id);
-      const present = sRecords.filter(r => r.status === 'Present').length;
-      const absent = sRecords.filter(r => r.status === 'Absent').length;
-      const late = sRecords.filter(r => r.status === 'Late').length;
-      const total = sRecords.length;
-      const percentage = total > 0 ? Math.round(((present + late) / total) * 100) : 0;
-      return total > 0 ? [{ name: stu.name, present, absent, late, total, percentage }] : [];
+      const enrolledIds = Array.isArray(stu.courseId) ? stu.courseId : (stu.courseId ? [stu.courseId] : []);
+      const rows: { name: string; present: number; absent: number; late: number; total: number; percentage: number }[] = [];
+      for (const courseId of enrolledIds) {
+        const sRecords = allRecords.filter(r => r.studentId === stu.id && r.courseId === courseId);
+        const present = sRecords.filter(r => r.status === 'Present').length;
+        const absent = sRecords.filter(r => r.status === 'Absent').length;
+        const late = sRecords.filter(r => r.status === 'Late').length;
+        const total = sRecords.length;
+        const percentage = total > 0 ? Math.round(((present + late) / total) * 100) : 0;
+        const courseName = courses.find(c => c.id === courseId)?.name || courseId;
+        rows.push({ name: courseName, present, absent, late, total, percentage });
+      }
+      return rows;
     }
   });
 

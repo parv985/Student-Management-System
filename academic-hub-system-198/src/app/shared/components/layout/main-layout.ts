@@ -32,7 +32,7 @@ import { StudentService } from '../../../core/services/student.service';
 
           <!-- Menu -->
           <nav class="flex-1 overflow-y-auto p-4 space-y-1">
-            <ng-container *ngFor="let item of menuItems">
+            <ng-container *ngFor="let item of menuItems()">
               <a 
                 [routerLink]="item.path" 
                 routerLinkActive="bg-primary-50 dark:bg-primary-900/20 text-primary-600 dark:text-primary-400"

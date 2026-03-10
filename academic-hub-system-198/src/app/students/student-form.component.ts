@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { ReactiveFormsModule, FormBuilder, Validators } from '@angular/forms';
 import { LucideAngularModule } from 'lucide-angular';
 import { Student } from '../core/services/student.service';
+import { CourseService } from '../core/services/course.service';
 
 @Component({
   selector: 'app-student-form',
@@ -32,12 +33,20 @@ import { Student } from '../core/services/student.service';
             
             <div>
               <label class="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">Phone</label>
-              <input type="text" formControlName="phone" class="w-full px-4 py-2 bg-slate-50 dark:bg-slate-800 border-2 border-transparent rounded-lg focus:border-primary-500 outline-none transition-all" />
+              <input type="tel" formControlName="phone" maxlength="10" placeholder="10-digit number" class="w-full px-4 py-2 bg-slate-50 dark:bg-slate-800 border-2 border-transparent rounded-lg focus:border-primary-500 outline-none transition-all" />
+              <div *ngIf="studentForm.get('phone')?.touched && studentForm.get('phone')?.hasError('pattern')" class="text-rose-500 text-xs mt-1">
+                Phone number must be exactly 10 digits.
+              </div>
             </div>
             
             <div>
-              <label class="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">Course ID</label>
-              <input type="text" formControlName="courseId" class="w-full px-4 py-2 bg-slate-50 dark:bg-slate-800 border-2 border-transparent rounded-lg focus:border-primary-500 outline-none transition-all" />
+              <label class="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-2">Courses</label>
+              <div class="space-y-2 max-h-[120px] overflow-y-auto px-1 custom-scrollbar w-full py-2 bg-slate-50 dark:bg-slate-800 border-2 border-transparent rounded-lg">
+                <label *ngFor="let course of courses()" class="flex items-center gap-2 cursor-pointer">
+                  <input type="checkbox" [value]="course.id" (change)="toggleCourse(course.id, $event)" [checked]="isCourseSelected(course.id)" class="w-4 h-4 text-blue-600 rounded border-slate-300 focus:ring-blue-500 accent-blue-600 bg-slate-50 dark:bg-slate-800 dark:border-slate-700">
+                  <span class="text-sm text-slate-700 dark:text-slate-300">{{ course.name }}</span>
+                </label>
+              </div>
             </div>
             
             <div>
@@ -71,20 +80,32 @@ import { Student } from '../core/services/student.service';
         </form>
       </div>
     </div>
-  `
+  `,
+  styles: [`
+    .custom-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .custom-scrollbar {
+      -ms-overflow-style: none;  /* IE and Edge */
+      scrollbar-width: none;  /* Firefox */
+    }
+  `]
 })
 export class StudentFormComponent implements OnInit {
   private fb = inject(FormBuilder);
+  private courseService = inject(CourseService);
 
   @Input() student: Student | null = null;
   @Output() close = new EventEmitter<void>();
   @Output() save = new EventEmitter<any>();
 
+  courses = this.courseService.allCourses;
+
   studentForm = this.fb.group({
     name: ['', [Validators.required]],
     email: ['', [Validators.required, Validators.email]],
-    phone: ['', [Validators.required]],
-    courseId: ['', [Validators.required]],
+    phone: ['', [Validators.required, Validators.pattern('^[0-9]{10}$')]],
+    courseId: [[] as string[], [Validators.required]],
     gender: ['Male', [Validators.required]],
     status: ['Active', [Validators.required]],
     enrollmentDate: [new Date().toISOString().split('T')[0], [Validators.required]]
@@ -92,15 +113,33 @@ export class StudentFormComponent implements OnInit {
 
   ngOnInit() {
     if (this.student) {
+      const cId = this.student.courseId;
+      const courseIdArray = Array.isArray(cId) ? cId : (cId ? [cId] : []);
       this.studentForm.patchValue({
         name: this.student.name,
         email: this.student.email,
         phone: this.student.phone,
-        courseId: this.student.courseId,
+        courseId: courseIdArray,
         gender: this.student.gender,
         status: this.student.status,
         enrollmentDate: this.student.enrollmentDate
       });
+    }
+  }
+
+  isCourseSelected(courseId: string): boolean {
+    const selectedCourses = this.studentForm.get('courseId')?.value as string[];
+    return selectedCourses?.includes(courseId) || false;
+  }
+
+  toggleCourse(courseId: string, event: Event) {
+    const isChecked = (event.target as HTMLInputElement).checked;
+    const selectedCourses = this.studentForm.get('courseId')?.value as string[] || [];
+    
+    if (isChecked) {
+      this.studentForm.patchValue({ courseId: [...selectedCourses, courseId] });
+    } else {
+      this.studentForm.patchValue({ courseId: selectedCourses.filter(id => id !== courseId) });
     }
   }
 

@@ -2,7 +2,7 @@ import { Component, inject, signal, OnInit, computed } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { LucideAngularModule } from 'lucide-angular';
 import { MarkService } from '../core/services/mark.service';
-import { StudentService } from '../core/services/student.service';
+import { Student, StudentService } from '../core/services/student.service';
 import { CourseService } from '../core/services/course.service';
 import { AuthService } from '../core/services/auth.service';
 import { NotificationService } from '../shared/services/notification.service';
@@ -23,9 +23,10 @@ import { FormsModule } from '@angular/forms';
             {{ auth.isAdmin() ? 'View and enter student performance marks.' : 'View your academic performance.' }}
           </p>
         </div>
-        <!-- Course filter (Admin only) -->
-        <div *ngIf="auth.isAdmin()" class="flex items-center gap-2">
-          <select [(ngModel)]="selectedCourseId" class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg text-sm px-3 py-2 outline-none focus:ring-2 focus:ring-primary-500">
+      
+      <!-- Course filter (Admin only) -->
+      <div *ngIf="auth.isAdmin()" class="flex items-center gap-2">
+          <select [ngModel]="selectedCourseId()" (ngModelChange)="selectedCourseId.set($event)" class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg text-sm px-3 py-2 outline-none focus:ring-2 focus:ring-primary-500">
             <option *ngFor="let course of courses()" [value]="course.id">{{ course.name }}</option>
           </select>
         </div>
@@ -60,7 +61,7 @@ import { FormsModule } from '@angular/forms';
                     </div>
                   </div>
                 </td>
-                <td class="px-6 py-4 text-sm text-slate-500">{{ student.courseId }}</td>
+                <td class="px-6 py-4 text-sm text-slate-500">{{ selectedCourseLabel() }}</td>
                 <td class="px-6 py-4">
                   <div class="flex items-center gap-2">
                     <input
@@ -104,13 +105,15 @@ import { FormsModule } from '@angular/forms';
             <thead>
               <tr class="bg-slate-50 dark:bg-slate-800/50 text-slate-500 dark:text-slate-400 text-xs font-semibold uppercase tracking-wider">
                 <th class="px-6 py-4">Course</th>
+                <th class="px-6 py-4">Course Name</th>
                 <th class="px-6 py-4">Marks (/100)</th>
                 <th class="px-6 py-4">Grade</th>
               </tr>
             </thead>
             <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
               <tr *ngFor="let mark of myMarks()" class="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors">
-                <td class="px-6 py-4 text-sm text-slate-700 dark:text-slate-300">{{ mark.courseId }}</td>
+                <td class="px-6 py-4 text-sm text-slate-600 dark:text-slate-400 font-mono">{{ mark.courseId }}</td>
+                <td class="px-6 py-4 text-sm font-medium text-slate-700 dark:text-slate-300">{{ mark.courseName }}</td>
                 <td class="px-6 py-4 text-sm font-bold text-slate-900 dark:text-white">{{ mark.marks }}</td>
                 <td class="px-6 py-4">
                   <span [class]="getGradeClass(mark.grade)" class="px-2.5 py-0.5 rounded-full text-xs font-bold">
@@ -139,34 +142,43 @@ export class MarksComponent implements OnInit {
   auth = inject(AuthService);
 
   courses = this.courseService.allCourses;
-  selectedCourseId = '';
+  selectedCourseId = signal('');
   studentMarksMap: Record<string, number> = {};
 
   // Admin: all students visible
-  filteredStudents = computed(() => {
-    if (this.auth.isAdmin()) {
-      return this.studentService.allStudents();
-    }
-    return this.studentService.allStudents().filter(s => s.courseId === this.selectedCourseId);
+  filteredStudents = computed((): Student[] => {
+    const selected = this.selectedCourseId();
+    if (!selected) return [];
+    return this.studentService.allStudents().filter(s => {
+      const ids = Array.isArray(s.courseId) ? s.courseId : (s.courseId ? [s.courseId] : []);
+      return ids.includes(selected);
+    });
   });
 
-  // Student: their own marks across all courses (read-only)
+  // Student: their own marks across all courses (read-only) with course name
   myMarks = computed(() => {
     const user = this.auth.currentUser();
     if (!user || user.role !== 'student') return [];
     const myStudent = this.studentService.allStudents().find(s => s.email === user.email);
     if (!myStudent) return [];
-    return this.markService.allMarks().filter(m => m.studentId === myStudent.id);
+    const courses = this.courseService.allCourses();
+    return this.markService.allMarks()
+      .filter(m => m.studentId === myStudent.id)
+      .map(m => ({
+        ...m,
+        courseName: courses.find(c => c.id === m.courseId)?.name || m.courseId
+      }));
   });
 
   ngOnInit() {
     if (this.courses().length > 0) {
-      this.selectedCourseId = this.courses()[0].id;
+      this.selectedCourseId.set(this.courses()[0].id);
     }
   }
 
   getMarkRecord(studentId: string) {
-    return this.markService.allMarks().find(m => m.studentId === studentId && m.courseId === this.selectedCourseId);
+    const selected = this.selectedCourseId();
+    return this.markService.allMarks().find(m => m.studentId === studentId && m.courseId === selected);
   }
 
   saveMark(studentId: string) {
@@ -177,7 +189,7 @@ export class MarksComponent implements OnInit {
     }
     this.markService.addMark({
       studentId,
-      courseId: this.selectedCourseId,
+      courseId: this.selectedCourseId(),
       marks
     });
     this.notify.success('Mark saved!');
@@ -201,5 +213,22 @@ export class MarksComponent implements OnInit {
       return (parts[0][0] + parts[1][0]).toUpperCase();
     }
     return parts[0].substring(0, 2).toUpperCase();
+  }
+
+  selectedCourseLabel(): string {
+    const selected = this.selectedCourseId();
+    const course = this.courses().find(c => c.id === selected);
+    if (!course) return selected || '—';
+    return `${course.name} (${course.id})`;
+  }
+
+  formatCourses(courseIds: string | string[]): string {
+    if (!courseIds) return 'N/A';
+    const courses = this.courseService.allCourses();
+    const ids = Array.isArray(courseIds) ? courseIds : [courseIds];
+    return ids.map(id => {
+      const course = courses.find(c => c.id === id);
+      return course ? `${course.name} (${id})` : id;
+    }).join(', ');
   }
 }

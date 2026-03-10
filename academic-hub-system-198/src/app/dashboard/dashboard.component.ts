@@ -24,13 +24,10 @@ import { AuthService } from '../core/services/auth.service';
             <span *ngIf="auth.isAdmin()"> Here's the latest system summary.</span>
           </p>
         </div>
-        <button *ngIf="auth.isAdmin()" class="btn btn-primary gap-2">
-          <lucide-icon name="plus" [size]="18"></lucide-icon>
-          Add New Enrollment
-        </button>
+       
       </div>
 
-      <!-- Stats Grid -->
+      <!-- Stats Grid (student: 3 stats; admin: 4 stats) -->
       <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <div *ngFor="let stat of dashboardStats()" class="card p-5">
           <div class="flex items-center gap-4">
@@ -45,6 +42,30 @@ import { AuthService } from '../core/services/auth.service';
           <div class="mt-4 flex items-center gap-1.5 text-xs text-slate-400">
             <lucide-icon name="calendar-check" [size]="12"></lucide-icon>
             Updated just now
+          </div>
+        </div>
+      </div>
+
+      <!-- Enrolled Courses Card (Student only) - all courses with clean UI -->
+      <div *ngIf="!auth.isAdmin() && enrolledCoursesList().length > 0" class="card p-6">
+        <div class="flex items-center gap-2 mb-4">
+          <div class="w-10 h-10 rounded-xl bg-indigo-500 flex items-center justify-center">
+            <lucide-icon name="book-open" [size]="20" class="text-white"></lucide-icon>
+          </div>
+          <div>
+            <h3 class="text-lg font-bold text-slate-900 dark:text-white">Enrolled Courses</h3>
+            <p class="text-sm text-slate-500 dark:text-slate-400">Your current course enrollments</p>
+          </div>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
+          <div *ngFor="let course of enrolledCoursesList()" class="group flex items-center gap-3 p-4 rounded-xl bg-slate-50 dark:bg-slate-800/50 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors border border-slate-100 dark:border-slate-700/50">
+            <div class="w-12 h-12 rounded-lg bg-indigo-100 dark:bg-indigo-900/40 flex items-center justify-center flex-shrink-0 group-hover:scale-105 transition-transform">
+              <lucide-icon name="book" [size]="22" class="text-indigo-600 dark:text-indigo-400"></lucide-icon>
+            </div>
+            <div class="min-w-0 flex-1">
+              <p class="font-semibold text-slate-900 dark:text-white truncate">{{ course.name }}</p>
+              <p class="text-xs text-slate-500 dark:text-slate-400">{{ course.department }} · {{ course.credits }} credits</p>
+            </div>
           </div>
         </div>
       </div>
@@ -246,7 +267,6 @@ export class DashboardComponent implements OnInit, AfterViewInit {
     const stu = this.myStudentRecord();
     const attendance = this.attendanceService.allRecords();
     const marks = this.markService.allMarks();
-    const courses = this.courseService.allCourses();
 
     const myAttendance = stu ? attendance.filter(r => r.studentId === stu.id) : [];
     const myMarks = stu ? marks.filter(m => m.studentId === stu.id) : [];
@@ -258,17 +278,26 @@ export class DashboardComponent implements OnInit, AfterViewInit {
       ? Math.round(myMarks.reduce((acc, m) => acc + m.marks, 0) / myMarks.length)
       : 0;
 
-    const enrolledCourse = stu
-      ? (courses.find(c => c.id === stu.courseId)?.name || stu.courseId || '—')
-      : '—';
-
     return [
-      { label: 'Enrolled Course', value: enrolledCourse, icon: 'book-open', color: 'bg-indigo-500' },
       { label: 'Attendance Rate', value: myAttendance.length > 0 ? `${rate}%` : 'N/A', icon: 'calendar-check', color: 'bg-emerald-500' },
       { label: 'Avg Grade Score', value: myMarks.length > 0 ? avgMark.toString() : 'N/A', icon: 'graduation-cap', color: 'bg-amber-500' },
       { label: 'Subjects with Marks', value: myMarks.length.toString(), icon: 'file-text', color: 'bg-blue-500' },
+      { label: 'Enrolled Courses', value: this.enrolledCoursesCount().toString(), icon: 'book-open', color: 'bg-indigo-500' },
     ];
   });
+
+  enrolledCoursesList = computed(() => {
+    const stu = this.myStudentRecord();
+    const courses = this.courseService.allCourses();
+    if (!stu) return [];
+    const ids = Array.isArray(stu.courseId) ? stu.courseId : (stu.courseId ? [stu.courseId] : []);
+    return ids.map(id => {
+      const course = courses.find(c => c.id === id || c.name === id);
+      return course || { id, name: String(id), department: '—', credits: 0, instructor: '—' };
+    }) as { id: string; name: string; department: string; credits: number; instructor: string }[];
+  });
+
+  private enrolledCoursesCount = computed(() => this.enrolledCoursesList().length);
 
   // ── STUDENT-SPECIFIC DATA ────────────────────────────────────────────────────
 
@@ -278,8 +307,7 @@ export class DashboardComponent implements OnInit, AfterViewInit {
     const courses = this.courseService.allCourses();
     return [...this.attendanceService.allRecords()]
       .filter(r => r.studentId === stu.id)
-      .reverse()
-      .slice(0, 8)
+      .sort((a, b) => b.date.localeCompare(a.date))
       .map(r => ({
         ...r,
         courseName: courses.find(c => c.id === r.courseId)?.name || r.courseId

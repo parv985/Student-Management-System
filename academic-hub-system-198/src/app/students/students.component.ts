@@ -8,6 +8,7 @@ import { MatInputModule } from '@angular/material/input';
 import { MatButtonModule } from '@angular/material/button';
 import { FormsModule } from '@angular/forms';
 import { Student, StudentService } from '../core/services/student.service';
+import { CourseService } from '../core/services/course.service';
 import { AuthService } from '../core/services/auth.service';
 import { StudentFormComponent } from './student-form.component';
 import { NotificationService } from '../shared/services/notification.service';
@@ -84,18 +85,14 @@ import { NotificationService } from '../shared/services/notification.service';
               </td>
             </ng-container>
 
-            <ng-container matColumnDef="courseId">
-              <th mat-header-cell *matHeaderCellDef mat-sort-header class="px-6 py-4"> Course ID </th>
-              <td mat-cell *matCellDef="let student" class="px-6 py-4 text-sm text-slate-600 dark:text-slate-400"> {{student.courseId}} </td>
+            <ng-container matColumnDef="courseName">
+              <th mat-header-cell *matHeaderCellDef mat-sort-header class="px-6 py-4"> Course </th>
+              <td mat-cell *matCellDef="let student" class="px-6 py-4 text-sm text-slate-600 dark:text-slate-400"> {{ getCourseNames(student.courseId) }} </td>
             </ng-container>
 
-            <ng-container matColumnDef="status">
-              <th mat-header-cell *matHeaderCellDef mat-sort-header class="px-6 py-4"> Status </th>
-              <td mat-cell *matCellDef="let student" class="px-6 py-4">
-                <span [class]="getStatusClass(student.status)" class="px-2.5 py-0.5 rounded-full text-[10px] font-bold">
-                  {{student.status}}
-                </span>
-              </td>
+            <ng-container matColumnDef="courseId">
+              <th mat-header-cell *matHeaderCellDef mat-sort-header class="px-6 py-4"> Course ID </th>
+              <td mat-cell *matCellDef="let student" class="px-6 py-4 text-sm text-slate-600 dark:text-slate-400"> {{ getCourseIds(student.courseId) }} </td>
             </ng-container>
 
             <ng-container matColumnDef="actions">
@@ -152,10 +149,11 @@ import { NotificationService } from '../shared/services/notification.service';
 })
 export class StudentsComponent implements OnInit, AfterViewInit {
   private studentService = inject(StudentService);
+  private courseService = inject(CourseService);
   private notify = inject(NotificationService);
   auth = inject(AuthService);
 
-  displayedColumns: string[] = ['id', 'name', 'courseId', 'status', 'actions'];
+  displayedColumns: string[] = ['id', 'name', 'courseName', 'courseId', 'actions'];
   dataSource = new MatTableDataSource<Student>([]);
 
   @ViewChild(MatPaginator) paginator!: MatPaginator;
@@ -201,6 +199,18 @@ export class StudentsComponent implements OnInit, AfterViewInit {
     return parts[0].substring(0, 2).toUpperCase();
   }
 
+  getCourseNames(courseIds: string | string[]): string {
+    if (!courseIds) return 'N/A';
+    const courses = this.courseService.allCourses();
+    const ids = Array.isArray(courseIds) ? courseIds : [courseIds];
+    return ids.map(id => courses.find(c => c.id === id)?.name || id).join(', ');
+  }
+
+  getCourseIds(courseIds: string | string[]): string {
+    if (!courseIds) return 'N/A';
+    return Array.isArray(courseIds) ? courseIds.join(', ') : courseIds;
+  }
+
   openForm(student: Student | null = null) {
     this.selectedStudent.set(student);
     this.showForm.set(true);
@@ -213,9 +223,19 @@ export class StudentsComponent implements OnInit, AfterViewInit {
 
   onSave(formData: any) {
     if (this.selectedStudent()) {
+      const existing = this.studentService.allStudents().find(s => s.email.toLowerCase() === formData.email.toLowerCase() && s.id !== this.selectedStudent()!.id);
+      if (existing) {
+        this.notify.error('Email already exists in the system!');
+        return;
+      }
       this.studentService.updateStudent(this.selectedStudent()!.id, formData);
       this.notify.success('Student updated successfully!');
     } else {
+      const existing = this.studentService.allStudents().find(s => s.email.toLowerCase() === formData.email.toLowerCase());
+      if (existing) {
+        this.notify.error('Email already exists in the system!');
+        return;
+      }
       const photoUrl = `https://i.pravatar.cc/150?u=${formData.email}`;
       this.studentService.addStudent({ ...formData, photoUrl });
       this.notify.success('Student added successfully!');
@@ -238,8 +258,8 @@ export class StudentsComponent implements OnInit, AfterViewInit {
       this.notify.error('No data to export!');
       return;
     }
-    const headers = ['ID', 'Name', 'Email', 'Phone', 'Course ID', 'Status', 'Enrollment Date'];
-    const csvData = students.map(s => [s.id, s.name, s.email, s.phone, s.courseId, s.status, s.enrollmentDate]);
+    const headers = ['ID', 'Name', 'Email', 'Phone', 'Course Name', 'Course ID', 'Enrollment Date'];
+    const csvData = students.map(s => [s.id, s.name, s.email, s.phone, `"${this.getCourseNames(s.courseId)}"`, `"${this.getCourseIds(s.courseId)}"`, s.enrollmentDate]);
     let csvContent = "data:text/csv;charset=utf-8," + headers.join(",") + "\n" + csvData.map(e => e.join(",")).join("\n");
     const encodedUri = encodeURI(csvContent);
     const link = document.createElement("a");

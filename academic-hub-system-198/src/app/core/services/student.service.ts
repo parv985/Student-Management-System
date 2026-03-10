@@ -5,7 +5,7 @@ export interface Student {
   name: string;
   email: string;
   phone: string;
-  courseId: string;
+  courseId: string | string[];
   gender: 'Male' | 'Female' | 'Other';
   enrollmentDate: string;
   status: 'Active' | 'Inactive' | 'Pending';
