@@ -137,7 +137,7 @@ export class SignupComponent {
   error = signal<string | null>(null);
   successMsg = signal<string | null>(null);
 
-  onSubmit() {
+  async onSubmit() {
     if (this.signupForm.invalid) {
       this.signupForm.markAllAsTouched();
       return;
@@ -148,15 +148,13 @@ export class SignupComponent {
     this.successMsg.set(null);
 
     try {
-      this.auth.signup({
+      await this.auth.signup({
         name: this.signupForm.value.name!,
         email: this.signupForm.value.email!,
-        password: this.signupForm.value.password!,
-        role: 'student'   // signup is always student
+        password: this.signupForm.value.password!
       });
 
       this.successMsg.set('Account created! Redirecting to login...');
-      // Delay so user sees the success message
       setTimeout(() => {
         this.ngZone.run(() => {
           this.isLoading = false;
@@ -165,7 +163,7 @@ export class SignupComponent {
       }, 1200);
     } catch (err: any) {
       this.isLoading = false;
-      this.error.set(err.message || 'Registration failed. Please try again.');
+      this.error.set(err?.error?.message || err?.message || 'Registration failed. Please try again.');
     }
   }
 

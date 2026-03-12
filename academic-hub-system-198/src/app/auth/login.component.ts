@@ -124,8 +124,10 @@ import { ThemeService } from '../shared/services/theme.service';
             </div>
 
             <!-- Admin hint -->
-            <div *ngIf="selectedRole() === 'admin'" class="mt-4 p-3 rounded-lg bg-blue-50 dark:bg-blue-900/20 text-blue-600 dark:text-blue-400 text-xs font-medium text-center">
-              Use system admin credentials to sign in.
+            <div *ngIf="selectedRole() === 'admin'" class="mt-4 p-3 rounded-lg bg-blue-50 dark:bg-blue-900/20 text-blue-600 dark:text-blue-400 text-xs font-medium text-center space-y-1">
+              <p>Use system admin credentials to sign in.</p>
+              <p>Email: <b>admin123&#64;edu.in</b></p>
+              <p>Password: <b>admin&#64;123</b></p>
             </div>
           </div>
         </div>
@@ -171,7 +173,7 @@ export class LoginComponent implements OnInit {
     this.successMsg.set(null);
   }
 
-  onSubmit() {
+  async onSubmit() {
     if (this.loginForm.invalid) {
       this.loginForm.markAllAsTouched();
       return;
@@ -182,14 +184,11 @@ export class LoginComponent implements OnInit {
     this.successMsg.set(null);
 
     try {
-      this.auth.login(
+      await this.auth.login(
         this.loginForm.value.email!,
         this.loginForm.value.password!,
         this.selectedRole()
       );
-      // Login succeeded — navigate to dashboard
-      // Use setTimeout(0) so Angular's signal/zone update completes before navigation
-      // This prevents the authGuard from seeing the old isLoggedIn() === false state
       this.isLoading = false;
       setTimeout(() => {
         this.ngZone.run(() => {
@@ -197,9 +196,8 @@ export class LoginComponent implements OnInit {
         });
       }, 0);
     } catch (err: any) {
-      // Login failed — show the error message, do NOT navigate
       this.isLoading = false;
-      this.error.set(err.message || 'Invalid credentials. Please try again.');
+      this.error.set(err?.message || 'Invalid credentials. Please try again.');
     }
   }
 
